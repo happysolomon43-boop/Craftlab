@@ -124,7 +124,7 @@ Any state prior to `RELEASED` may transition to `ABANDONED`, discarding pending 
 ```python
 def releasable(ep) -> bool:
     c = ep.chain  # fingerprint, show_lock, episode_score, studio_package, render_receipt
-    require(receipt(c.render_receipt).package == c.studio_package
+    require(receipt(c.render_receipt).package_sha256 == c.studio_package
             and package_manifest(c.studio_package).episode_score_sha256 == c.episode_score
             and episode_score(c.episode_score).show_lock == c.show_lock,
             "ERR_CHAIN_MISMATCH")
@@ -445,7 +445,7 @@ def speech(who: str, ext: str | None, lines: list[str]) -> list[dict]:
     require(bool(kinds) and kinds[-1] == "line", "ERR_PAGE_SYNTAX")
     return out
 
-def parse_page(page: str) -> list[dict]:
+def parse_page(page: str, cast_names: set[str] | None = None) -> list[dict]:
     out = []
     for block in re.split(r"\n[ \t]*\n", page.strip()):
         lines = [ln.strip() for ln in block.split("\n") if ln.strip()]
@@ -455,7 +455,10 @@ def parse_page(page: str) -> list[dict]:
         if not lines:
             continue
         head = lines[0]
-        if HEADING.match(head):
+        if head.startswith("!"):
+            text = " ".join(lines).removeprefix("!")
+            out.append({"kind": "action", "text": text})
+        elif HEADING.match(head):
             require(len(lines) == 1, "ERR_PAGE_SYNTAX")
             out.append({"kind": "scene", "text": head})
         elif head.startswith(MARKERS):
@@ -463,7 +466,7 @@ def parse_page(page: str) -> list[dict]:
             out.append({"kind": marker.lower(), "text": body.strip()})
         elif len(lines) == 1 and TRANSITION.match(head):
             out.append({"kind": "transition", "text": head.removeprefix("> ")})
-        elif len(lines) > 1 and (who := speaker(head)):
+        elif len(lines) > 1 and (who := speaker(head)) and (cast_names is None or who[0] in cast_names):
             out.extend(speech(*who, lines[1:]))
         else:
             text = " ".join(lines)
@@ -473,6 +476,12 @@ def parse_page(page: str) -> list[dict]:
             if text:
                 out.append({"kind": "action", "text": text})
     return out
+
+def _needs_action_escape(text: str) -> bool:
+    return bool(
+        text.startswith("!") or HEADING.match(text) or text.startswith(MARKERS)
+        or TRANSITION.match(text) or PAUSE.match(text) or speaker(text)
+    )
 
 def render_page(elements: list[dict]) -> str:
     blocks, pending = [], []          # parentheticals wait for their line
@@ -492,8 +501,10 @@ def render_page(elements: list[dict]) -> str:
             pending = []
         elif kind == "tag":
             blocks.append(f"[[{e['text']}]]")
-        elif kind in ("scene", "action"):
+        elif kind == "scene":
             blocks.append(e["text"])
+        elif kind == "action":
+            blocks.append("!" + e["text"] if _needs_action_escape(e["text"]) else e["text"])
         elif kind == "transition":
             blocks.append(e["text"] if TRANSITION.match(e["text"]) else "> " + e["text"])
         else:
@@ -1160,25 +1171,32 @@ def item_lane(it) -> str:
     if it.kind == "action":        return f"{it.who}:body"
     return "gfx" if it.kind == "text" else "scene"
 
-def solve(items: list, attachments: list, fps: tuple[int, int], t_min_table: dict | None = None):
+def solve(items: list, attachments: list, fps: tuple[int, int],
+          t_min_table: dict | None = None, beat_to_scene: dict[str, str] | None = None,
+          scenes: list[str] | None = None):
+    def scene_of(it) -> str:
+        return getattr(it, "scene", None) or (beat_to_scene[it.beat] if beat_to_scene else "sc1")
     order = topological_sort(build_anchor_graph(items, attachments))  # cycle -> ERR_ANCHOR_CYCLE
-    resolved_items, lane_cursor, scene_origin = {}, {}, {}
-    cur_scene, scene_end = None, 0
+    by_scene: dict[str, list] = {}
     for it in order_of(items, order):
-        require(it.dur_samples is not None, "ERR_STATE_INVALID")  # unblocked actions must be blocked before solve()
-        if it.scene != cur_scene:
-            cur_scene = it.scene
-            scene_origin[cur_scene] = frame_start_sample(episode_clock(scene_end, *fps)[0], *fps)
-            lane_cursor = {k: max(v, scene_origin[cur_scene]) for k, v in lane_cursor.items()}
-        if it.kind == "action" and t_min_table:
-            require(it.dur_samples >= ms(t_min_table.get((it.who, it.verb), 0)), "ERR_ACTION_TOO_SHORT")
-        lane = it.lane or item_lane(it)
-        t0 = resolve_anchor(it.start, resolved_items) if it.start else lane_cursor.get(lane, scene_origin[cur_scene])
-        require(t0 >= 0, "ERR_ANCHOR_RANGE")
-        t1 = t0 + it.dur_samples
-        resolved_items[it.id] = (t0, t1)
-        lane_cursor[lane] = max(lane_cursor.get(lane, 0), t1)
-        scene_end = max(scene_end, t1)
+        by_scene.setdefault(scene_of(it), []).append(it)
+    scene_list = list(scenes) if scenes else list(by_scene.keys())
+    resolved_items, lane_cursor, scene_origin = {}, {}, {}
+    scene_end = 0
+    for sc in scene_list:
+        scene_origin[sc] = frame_start_sample(episode_clock(scene_end, *fps)[0], *fps)
+        lane_cursor = {k: max(v, scene_origin[sc]) for k, v in lane_cursor.items()}
+        for it in by_scene.get(sc, ()):
+            require(it.dur_samples is not None, "ERR_STATE_INVALID")  # unblocked actions must be blocked before solve()
+            if it.kind == "action" and t_min_table:
+                require(it.dur_samples >= ms(t_min_table.get((it.who, it.verb), 0)), "ERR_ACTION_TOO_SHORT")
+            lane = it.lane or item_lane(it)
+            t0 = resolve_anchor(it.start, resolved_items) if it.start else lane_cursor.get(lane, scene_origin[sc])
+            require(t0 >= 0, "ERR_ANCHOR_RANGE")
+            t1 = t0 + it.dur_samples
+            resolved_items[it.id] = (t0, t1)
+            lane_cursor[lane] = max(lane_cursor.get(lane, 0), t1)
+            scene_end = max(scene_end, t1)
     check_same_channel_overlaps(items, resolved_items)                # voice×voice w/o [ ] or body×body -> ERR_UNDECLARED_OVERLAP
     ep_frames, ep_samples = episode_clock(max((t1 for _, t1 in resolved_items.values()), default=0), *fps)
     resolved_att = {}
@@ -1300,7 +1318,7 @@ Raw source footage, frames and faces never enter a package. `pack.py` bundles: *
 | `Studio/02_Technique_Ref_Library/` | Owner | Studio, Lab (`M11`) | License-cleared technique clips |
 | `Studio/03_Library/` | Studio | Studio | Studio-private reusable rigs, cycles, light rigs, materials and FX builds |
 | `Studio/04_Show_Masters/<show>/<sha256>.blend` | Studio | Studio, Lab | Approved script-free `.blend` masters pinned in Show Lock (never overwritten) |
-| `Studio/05_Renders/<package_sha>/` | Studio | Lab (`M14`), Owner | `desk.json` (package-level accept/refuse) + `<run>/` (`heartbeat.json`, `previs/`, `chunks/<chunk_id>.tar`, `final/` with `film.mp4`, `master.wav`, `stems/`, `readback.json`, `execution.json`, `objections.json`, `receipt.json`, `timing.json`, `COMPLETE.json`) |
+| `Studio/05_Renders/<package_sha>/` | Studio | Lab (`M14`), Owner | `desk.json` (package-level accept/refuse) + `<run>/` (`heartbeat.json`, `previs/`, `chunks/<chunk_id>.tar`, `final/` with `film.mp4`, `master.wav`, `stems/`, `readback.json`, `execution.json`, `objections.json`, `receipt.json`, `timing.json` *(informational)*, `COMPLETE.json`; audition runs add `recipe.json` matching Studio `studio.finish-recipe/v1`) |
 | `Studio/05_Renders/_capability/<cap_sha>/` | Studio | Lab (`M10`) | `studio.capability/v1` and evidence-sized probe clips |
 | `Studio/07_Productions/<prod_id>/` | Studio | Studio | Studio-private event log, text layers, receipts and epoch lease (cross-machine resume) |
 
@@ -1344,7 +1362,7 @@ Studio reports are treated as untrusted claims; every previs and final render is
 
 | Check | Exact deterministic method | Passes at | Error code |
 |---|---|---|---|
-| **Right film** | `receipt.package == package_sha`, `manifest.episode_score_sha256 == approved_score_sha` | Exact SHA-256 | `ERR_CHAIN_MISMATCH` |
+| **Right film** | `receipt.package_sha256 == package_sha`, `manifest.episode_score_sha256 == approved_score_sha` | Exact SHA-256 | `ERR_CHAIN_MISMATCH` |
 | **Length** | Decoded `film.mp4` frames `== timeline.frames`; `master.wav` samples `== timeline.samples` | Exact (`0` drift) | `ERR_LENGTH_MISMATCH` |
 | **Voices untouched** | $\max_n \lvert\text{dialogue\_stem}[n]/g - \text{placed\_takes}[n]\rvert$ outside bleep spans, with scalar `g = receipt.audio_gain_g` | `≤ 1e-5` | `ERR_VOICE_ALTERED` |
 | **Stems add up** | $\max_n \lvert\text{master}[n] - \sum_k \text{stem}_k[n]\rvert$ and Pearson $r \ge 0.99$ | `≤ 2e-6` | `ERR_STEM_RESIDUAL` |
@@ -1513,17 +1531,17 @@ Rejected changes stay in the ledger with their counts. Restating one (embedding 
 - **Checking the judge.** The judge sees the same pairs. Agreeing with the owner on fewer than `60%` of the last `20` decided picks pauses drill adoption for that department until the judge role re-auditions.
 
 ```python
-def owner_verdict(picks: list[int]) -> str:  # +1 chose lesson's version, -1 the other, 0 same
-    e = 1.0                                  # anytime-valid e-value (E = 1 under p = 0.5)
+def owner_verdict(picks: list[int], keep_at: float = 3.0) -> str:  # +1 lesson's version, -1 other, 0 same
+    e = 1.0                                                       # anytime-valid e-value (E = 1 under p = 0.5)
     for pick in picks:
-        if pick > 0: e *= 1.5                # 3 straight wins (3.375 >= 3.0) -> keep
-        elif pick < 0: e *= 0.5              # 2 straight losses (0.25 <= 0.25) -> retire
+        if pick > 0: e *= 1.5                                     # 3 straight wins -> 3.375; 6 -> 11.39
+        elif pick < 0: e *= 0.5                                   # 2 straight losses (0.25 <= 0.25) -> retire
         if e <= 0.25: return "retire"
-        if e >= 3.0: return "keep"
+        if e >= keep_at: return "keep"
     return "open"
 ```
 
-Where drills cannot decide (pitch and other work with no answer key, or fewer than five proof groups), the lesson stays a candidate until the owner’s picks keep or retire it.
+Where drills cannot decide (pitch and other work with no answer key, or fewer than five proof groups), the lesson stays a candidate until `owner_verdict(picks, keep_at=8.0)` keeps or retires it (`≤ 12.5%` anytime-valid false-keep ceiling).
 
 #### The Coach learns too
 
