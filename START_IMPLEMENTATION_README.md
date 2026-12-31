@@ -8,7 +8,7 @@ This repo holds the **workflow and blueprint** for building **CraftLab** (`Craft
 | --- | --- |
 | `START_IMPLEMENTATION_README.md` | This handoff guide — read first in every new chat. |
 | `IMPLEMENTATION_PROGRESS.md` | Live progress tracker (`Resume Pointer`, phase status table, and **Major Implementation Log**). |
-| `CraftLab_Blueprint_v6.3.md` | Complete self-contained build blueprint (`P0–P8`, `67` error codes, `37` schemas + `W1`, `21` CLI commands, `60` modules, `30` directing files). |
+| `CraftLab_Blueprint_v6.3.md` | Complete self-contained build blueprint (`P0–P8`, `67` error codes, `38` schemas + `W1`, `21` CLI commands, `60` modules, `30` directing files). |
 | `AGENTS.md` / `CLAUDE.md` | Identical operating instructions and Colab GPU rules for every coding agent session. |
 
 ## 2. Mandatory Progress-Tracking Rule (For Every AI Agent)
@@ -46,7 +46,7 @@ Whenever you finish a **major implementation** inside a phase, update `IMPLEMENT
 - **Native, phase-free code (`§2.1`, #10):** Never put phase labels (`P0`–`P8`, `Phase 1`, `TODO: Phase 2`) inside production code, comments, docstrings, schemas, CLI output, or directing docs — phase labels live strictly in the blueprint plan, test filenames, and `IMPLEMENTATION_PROGRESS.md`.
 - **No edit notes or inventing:** Follow `CraftLab_Blueprint_v6.3.md` 1:1 (exact schemas, exact `ERR_*` codes, exact math). Do not invent alternate wire contracts or silently weaken gates.
 - **Keep working tests green:** Run the active phase’s unittest target before advancing; stop at phase boundaries and report pass/fail results honestly.
-- **Cross-repo wire parity:** `wire/protocol.lock` (`craftlab-wire/v6.3`) and `W2–W12` schemas must stay byte-for-byte aligned with `CraftLab_Studio_Blueprint_v1.1.md` in `happysolomon43-boop/roblox-reference-studio`.
+- **Cross-repo wire parity:** `wire/protocol.lock` (`craftlab-wire/v6.3`) and `W2–W13` schemas must stay byte-for-byte aligned with `CraftLab_Studio_Blueprint_v1.1.md` in `happysolomon43-boop/roblox-reference-studio`.
 
 ## 5. Copy-Paste Prompt for Any New Chat
 

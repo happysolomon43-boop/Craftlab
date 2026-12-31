@@ -1318,7 +1318,7 @@ Raw source footage, frames and faces never enter a package. `pack.py` bundles: *
 | `Studio/02_Technique_Ref_Library/` | Owner | Studio, Lab (`M11`) | License-cleared technique clips |
 | `Studio/03_Library/` | Studio | Studio | Studio-private reusable rigs, cycles, light rigs, materials and FX builds |
 | `Studio/04_Show_Masters/<show>/<sha256>.blend` | Studio | Studio, Lab | Approved script-free `.blend` masters pinned in Show Lock (never overwritten) |
-| `Studio/05_Renders/<package_sha>/` | Studio | Lab (`M14`), Owner | `desk.json` (package-level accept/refuse) + `<run>/` (`heartbeat.json`, `previs/`, `chunks/<chunk_id>.tar`, `final/` with `film.mp4`, `master.wav`, `stems/`, `readback.json`, `execution.json`, `objections.json`, `receipt.json`, `timing.json` *(informational)*, `COMPLETE.json`; audition runs add `recipe.json` matching Studio `studio.finish-recipe/v1`) |
+| `Studio/05_Renders/<package_sha>/` | Studio | Lab (`M14`), Owner | `desk.json` (package-level accept/refuse) + `<run>/` (`heartbeat.json`, `previs/`, `chunks/<chunk_id>.tar`, `final/` with `film.mp4`, `master.wav`, `stems/`, `readback.json`, `execution.json`, `objections.json`, `receipt.json`, `timing.json` *(informational)*, `COMPLETE.json`; audition runs add `recipe.json` matching `W13` / `S38` `studio.finish-recipe/v1`) |
 | `Studio/05_Renders/_capability/<cap_sha>/` | Studio | Lab (`M10`) | `studio.capability/v1` and evidence-sized probe clips |
 | `Studio/07_Productions/<prod_id>/` | Studio | Studio | Studio-private event log, text layers, receipts and epoch lease (cross-machine resume) |
 
@@ -1660,7 +1660,7 @@ Every JSON record enforces: **UTF-8**, **`allow_nan = False`**, **duplicate-key 
    "craftlab.intent-list/v1": "<64-hex>",    "studio.capability/v1": "<64-hex>",
    "studio.readback/v1": "<64-hex>",         "studio.execution/v1": "<64-hex>",
    "studio.objection/v1": "<64-hex>",        "craftlab.control/v1": "<64-hex>",
-   "craftlab.receipt/v1": "<64-hex>"},
+   "craftlab.receipt/v1": "<64-hex>",        "studio.finish-recipe/v1": "<64-hex>"},
  vocab_sha256: {"action_units.yaml": "<64-hex>", "effort.yaml": "<64-hex>", "gesture.yaml": "<64-hex>",
                 "camera.yaml": "<64-hex>", "prosody.yaml": "<64-hex>"},
  vectors_sha256: {"clock.json": "<64-hex>", "anchor_to_frame.json": "<64-hex>", "camera_punch_in.json": "<64-hex>",
@@ -1939,6 +1939,10 @@ Every JSON record enforces: **UTF-8**, **`allow_nan = False`**, **duplicate-key 
 {schema: "studio.objection/v1", package_sha256: "<64-hex>", run_id: "str",
  objections: [{id: "str", event: "<ep>/<track>/<id>|mix|timeline", severity: "blocker|warning",
                reason: "str", frames: ["int","int"], alternatives: ["str"], measured: {}}]}
+---
+# S38. studio.finish-recipe/v1 (Wire)
+{schema: "studio.finish-recipe/v1", medium_pack: "str", engine: "str", version: "str",
+ parent_sha256: "<64-hex>|null", knobs: {}, moods: {}}
 ```
 
 ---
@@ -2057,7 +2061,7 @@ Synthetic known-good (`PC`) and single-injected-defect (`NC`) fixtures built exc
 
 ### 15.2 Acyclic phase plan (`P0` through `P8`) & 1:1 traceability
 
-Every phase builds strictly on modules landed in prior phases (zero forward dependencies) and ends with something watchable or measurable. Every section (`§1–§14`), module (`60/60`), directing file (`30/30`), schema (`S1–S37` + `W1`), CLI command (`21/21`), and error code (`67/67`) maps 1:1 to a build phase below. `P1 Thin slice` precedes deep transcription on purpose so end-to-end viability proves itself on the first finished scene. **Phase labels (`P0`–`P8`, `Phase 1`, `TODO: Phase 2`) belong strictly in this plan and phase test filenames — never in production code, comments, docstrings, schemas, CLI output, or directing docs; every module must read as one cohesive, native system (`§2.1`, #10).**
+Every phase builds strictly on modules landed in prior phases (zero forward dependencies) and ends with something watchable or measurable. Every section (`§1–§14`), module (`60/60`), directing file (`30/30`), schema (`S1–S38` + `W1`), CLI command (`21/21`), and error code (`67/67`) maps 1:1 to a build phase below. `P1 Thin slice` precedes deep transcription on purpose so end-to-end viability proves itself on the first finished scene. **Phase labels (`P0`–`P8`, `Phase 1`, `TODO: Phase 2`) belong strictly in this plan and phase test filenames — never in production code, comments, docstrings, schemas, CLI output, or directing docs; every module must read as one cohesive, native system (`§2.1`, #10).**
 
 #### Master 1:1 phase traceability matrix
 
@@ -2069,9 +2073,9 @@ Every phase builds strictly on modules landed in prior phases (zero forward depe
 | **`P3`** | `§1`, `§4.1` *(grouping/sealed)*, `§4.3`, `§5` | `S4` (`craftlab.fingerprint/v1`), `S5` (`craftlab.moment/v1`), `S6` (`craftlab.exam/v1`) | `intake remove`, `fingerprint review` |
 | **`P4`** | `§3.5`, `§6.3–6.4`, `§9.3–9.5`, `§11.6` | `S27` (`craftlab.trial/v1`), `S28` (`craftlab.lesson/v1`), `S29` (`craftlab.miss/v1`), `S31` (`craftlab.sfx-sheet/v1`), `S32` (`craftlab.sfx-asset/v1`) | `ep sfx-ingest`, `sfx list`, `learn`, `playbook` |
 | **`P5`** | `§7.1`, `§8` | `S9` (`craftlab.verdict/v1`), `S10` (`craftlab.show/v1`), `S11` (`craftlab.character/v1`) | `guard ledger-update`, `show new` |
-| **`P6`** | `§10.1–10.4`, `§11.1–11.4` | `S18` (`studio.capability/v1`), `S19` (`craftlab.intent-list/v1`), `S20` (`craftlab.studio-package/v1`), `S21` (`studio.readback/v1`), `S22` (`craftlab.control/v1`), `S23` (`craftlab.receipt/v1`), `S24` (`craftlab.finding/v1`), `S33` (`craftlab.structure/v1`), `S34` (`craftlab.bindings/v1`), `S35` (`craftlab.speech/v1`), `S36` (`studio.execution/v1`), `S37` (`studio.objection/v1`) | `compile probe-studio`, `refs retire-source` |
+| **`P6`** | `§10.1–10.4`, `§11.1–11.4` | `S18` (`studio.capability/v1`), `S19` (`craftlab.intent-list/v1`), `S20` (`craftlab.studio-package/v1`), `S21` (`studio.readback/v1`), `S22` (`craftlab.control/v1`), `S23` (`craftlab.receipt/v1`), `S24` (`craftlab.finding/v1`), `S33` (`craftlab.structure/v1`), `S34` (`craftlab.bindings/v1`), `S35` (`craftlab.speech/v1`), `S36` (`studio.execution/v1`), `S37` (`studio.objection/v1`), `S38` (`studio.finish-recipe/v1`) | `compile probe-studio`, `refs retire-source` |
 | **`P7`** | `§7.2`, `§10.5`, `§11.5` | `S12` (`craftlab.canon/v1`), `S13` (`craftlab.arc/v1`), `S14` (`craftlab.note/v1`), `S15` (`craftlab.pitch/v1`), `S26` (`craftlab.audience/v1`) | `note`, `resume [--watch]` |
-| **`P8`** | `§15`–`§16` *(range proof across 3 unrelated creators)* | All `S1`–`S37` + `W1` exercised with zero code/manual edits | Full end-to-end CLI flow |
+| **`P8`** | `§15`–`§16` *(range proof across 3 unrelated creators)* | All `S1`–`S38` + `W1` exercised with zero code/manual edits | Full end-to-end CLI flow |
 
 #### `P0` — Spine
 - **Files (10):** `craftlab/core/{io,clock,schemas,checks,store}.py`, `craftlab/memory/journal.py`, `craftlab/production/{tokens,screenplay,animatic}.py`, `craftlab/universe/patches.py`, `vocab/*.yaml`, `wire/protocol.lock`, `tests/test_p0_spine.py`.
